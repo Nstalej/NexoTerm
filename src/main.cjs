@@ -5,6 +5,7 @@ const {fileURLToPath}=require('node:url');
 const {SessionRecord,validateProfile,connectionCommand,reportMarkdown,reportHtml,Redactor}=require('./core.cjs');
 const {askProvider,validateProvider}=require('./providers.cjs');
 const {startMcp,GUIDE}=require('./mcp.cjs');
+const {plinkExecutable,startupMessage}=require('./runtime-paths.cjs');
 app.setName('NexoTerm');
 if(process.env.NEXOTERM_TEST_DATA) app.setPath('userData',process.env.NEXOTERM_TEST_DATA);
 let win,root,settings,providerKey='',mcp=null,closing=false;
@@ -21,19 +22,19 @@ function session(id){const s=sessions.get(id);if(!s)throw Error('Sesión inexist
 function info(s){return {id:s.id,name:s.profile.name,profile:s.profile,status:s.status,recording:s.recording,mcpEnabled:!!s.mcpEnabled,authenticated:s.authenticated,blocks:s.blocks,messages:s.messages};}
 function emit(name,data){if(win&&!win.isDestroyed())win.webContents.send(name,data);}
 function notify(s){emit('session:state',info(s));}
-function plinkPath(){const bundled=path.join(__dirname,'..','vendor','plink.exe');return fs.existsSync(bundled)?bundled:path.join(process.env.ProgramFiles||'C:\\Program Files','PuTTY','plink.exe');}
+function plinkPath(){return plinkExecutable({isPackaged:app.isPackaged,resourcesPath:process.resourcesPath,sourceRoot:path.join(__dirname,'..')});}
 function openSession(profile){
   if([...sessions.values()].filter(s=>s.pty).length>=16)throw Error('Máximo 16 conexiones simultáneas.');
   const s=new SessionRecord(profile);s.redactor.add(profile.username);s.redactor.add(providerKey);sessions.set(s.id,s);
   const command=connectionCommand(s.profile,plinkPath());
-  if(!fs.existsSync(command.file)) {sessions.delete(s.id);throw Error('No se encontró Plink. Reinstala NexoTerm o instala PuTTY.');}
+  if(!fs.existsSync(command.file)) {sessions.delete(s.id);throw Error(startupMessage({code:'ENOENT'},s.profile.protocol));}
   let proc;
   try{
     const env={...process.env,TERM:'xterm-256color'};
     // Child shells must not inherit API credentials from the application environment.
     for(const name of Object.keys(env)){if(/(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(name)) delete env[name];}
     proc=require('node-pty').spawn(command.file,command.args,{name:'xterm-256color',cols:100,rows:30,cwd:root,env,useConpty:true});
-  }catch{sessions.delete(s.id);throw Error('No se pudo iniciar la terminal. Revisa Plink y los permisos.');}
+  }catch(error){sessions.delete(s.id);throw Error(startupMessage(error,s.profile.protocol));}
   s.pty=proc;s.status='active';s.dirty=true;
   proc.onData(data=>{s.output(data);s.dirty=true;emit('terminal:data',{id:s.id,data});});
   proc.onExit(({exitCode})=>{s.pty=null;s.flush();s.status=`closed (${exitCode})`;s.ended=new Date().toISOString();persist(s);emit('terminal:data',{id:s.id,data:`\r\n\x1b[90m[Conexión finalizada · código ${exitCode}. La sesión permanece abierta.]\x1b[0m\r\n`});notify(s);});

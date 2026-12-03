@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.1.1 — 2026-12-03
+
+- Corrige el inicio de SSH, Telnet y puertos seriales como COM3 en las versiones instaladas y portables: Plink se extrae fuera de ASAR y se ejecuta desde su ruta física.
+- Distingue los fallos de ejecutable ausente, módulo de terminal y permisos; identifica correctamente PowerShell o Plink sin mostrar argumentos ni credenciales.
+- Añade una prueba de inicio de Plink con un interlocutor SSH local que interrumpe intencionalmente el intercambio inicial, sin autenticación ni equipos remotos.
+- Pruebas de lógica: 18 aprobadas. La integración del ejecutable empaquetado también verifica PowerShell, persistencia de sesiones, PDF y el inicio real de Plink.
+
 ## 0.1.0 — 2026-11-12
 
 Primera preview de NexoTerm para Windows x64.

@@ -1,6 +1,6 @@
 {
   "name": "nexoterm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Terminal persistente con conexiones PuTTY, asistente configurable y bitácoras verificables",
   "author": "NexoTerm contributors",
   "license": "MIT",
@@ -32,7 +32,8 @@
     "productName": "NexoTerm",
     "asar": true,
     "asarUnpack": [
-      "node_modules/node-pty/**"
+      "node_modules/node-pty/**",
+      "vendor/plink.exe"
     ],
     "npmRebuild": false,
     "files": [

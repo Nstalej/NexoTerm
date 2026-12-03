@@ -37,6 +37,18 @@ try{
   // Relaunch to verify saved configuration, DPAPI decryption, history and report recovery.
   desktop=await _electron.launch({executablePath,args,env,timeout:45000});const restored=await desktop.firstWindow();await restored.waitForSelector('#local-welcome');const init2=await restored.evaluate(()=>window.nexo.call('app:initial'));assert.equal(init2.hasKey,true);assert.equal(init2.settings.draft.name,'Laboratorio local · sesión 2');
   await restored.click('[data-panel="history"]');await restored.waitForSelector('.history-item');assert.equal(await restored.locator('.history-item').count(),2);await restored.locator('.history-item').first().click();await restored.waitForSelector('.tab.active');await restored.waitForSelector('.message.assistant');
+  // Exercise Plink itself, including its physical executable path in packaged builds.
+  // A local peer closes during SSH version exchange; no authentication or remote device is involved.
+  const sshSockets=new Set();
+  const sshPeer=require('node:net').createServer(socket=>{sshSockets.add(socket);socket.on('error',()=>{});socket.on('close',()=>sshSockets.delete(socket));socket.end('SSH-2.0-NexoTerm-Regression-Test\r\n');setTimeout(()=>socket.destroy(),250).unref();});
+  await new Promise(r=>sshPeer.listen(0,'127.0.0.1',r));
+  try {
+    const plinkSession=await restored.evaluate(port=>window.nexo.call('session:new',{name:'Plink startup regression',protocol:'ssh',host:'127.0.0.1',port}),sshPeer.address().port);
+    await until(()=>JSON.parse(fs.readFileSync(path.join(dataRoot,'sessions',plinkSession.id,'session.json'),'utf8')).status.startsWith('closed'));
+    const plinkSnapshot=JSON.parse(fs.readFileSync(path.join(dataRoot,'sessions',plinkSession.id,'session.json'),'utf8'));
+    assert.ok(plinkSnapshot.transcript.length>0,'Plink must start and report the intentionally interrupted handshake');
+    assert.ok(!plinkSnapshot.status.includes('closed (0)'),'The test peer is not a complete SSH server');
+  } finally { for(const socket of sshSockets)socket.destroy();await new Promise(r=>sshPeer.close(r)); }
   fs.copyFileSync(pdf,path.join(artifacts,'informe-prueba.pdf'));fs.copyFileSync(pdf.replace('.pdf','.md'),path.join(artifacts,'informe-prueba.md'));
   fs.writeFileSync(path.join(artifacts,'result.json'),JSON.stringify({passed:true,checks:['2 real PowerShell PTYs','persistent configuration','exit preserves session and conversation','provider HTTP mock with context opt-in','DPAPI key encrypt and reload','Markdown autosave','PDF generation excluding failed evidence','MCP lifecycle','history restore'],consoleErrors:errors},null,2));
   console.log('PASS: Electron integration, terminal lifecycle, provider, encrypted key reload, Markdown/PDF, MCP and history.');
