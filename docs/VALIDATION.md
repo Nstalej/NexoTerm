@@ -1,5 +1,14 @@
 # Validación de NexoTerm
 
+## Versión 0.2.0 — 3 de diciembre de 2026
+
+- 26 pruebas de lógica aprobadas: permisos MCP, revocación durante lotes, comandos sin eco, redacción de credenciales, ID de modelo, errores HTTP depurados, modelo del proveedor, rutas físicas de Plink y demás casos existentes.
+- Integración de escritorio aprobada con PowerShell real y cliente MCP real. Se probaron escritura de dos comandos, lectura posterior, registro persistido, inclusión en evidencia Markdown y PDF, revocación del permiso, cierre de pestaña activa y recuperación de historial sin reactivar MCP.
+- Portapapeles comprobado con botones Copiar/Pegar y Ctrl+Shift+V; al terminar se restauró el contenido anterior del portapapeles. Los atajos usan el mismo portapapeles nativo de Electron.
+- Migración del nombre GPT-6.2 Sol a `gpt-6.2-sol`, carga de modelos y error HTTP 400 verificados con un proveedor simulado. No se utilizó la clave del usuario ni se hicieron consultas comerciales; la disponibilidad de modelos y la cuota dependen de la cuenta.
+- El PDF de prueba contiene los dos comandos MCP. Los comandos enviados permanecen pendientes de validación; enviarlos no demuestra su éxito.
+- Las pruebas utilizan perfiles independientes, PowerShell y un interlocutor SSH local; no abren ni escriben en COM3 ni modifican la configuración real del usuario.
+
 ## Versión 0.1.1 — 3 de diciembre de 2026
 
 - **Causa reproducida:** la versión 0.1.0 guardaba Plink dentro de `app.asar`. Electron podía localizar la entrada, pero el inicio nativo devolvía `File not found` antes de intentar abrir COM3. La extracción física de Plink no existía.

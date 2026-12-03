@@ -49,7 +49,7 @@ class SessionRecord {
   constructor(profile, id = crypto.randomUUID()) {
     this.id = id; this.profile = validateProfile(profile); this.started = new Date().toISOString();
     this.ended = null; this.status = 'connecting'; this.recording = true; this.transcript = ''; this.pending = '';
-    this.redactor = new Redactor(); this.blocks = []; this.messages = []; this.authPrompts = 0; this.authFailures = 0; this.authenticated = false;
+    this.redactor = new Redactor(); this.blocks = []; this.messages = []; this.commands=[];this.authPrompts = 0; this.authFailures = 0; this.authenticated = false;
   }
   input(data) {
     // Input is never written to disk; collect secrets only while an authentication prompt is active.
@@ -81,11 +81,11 @@ class SessionRecord {
   }
   flush() { if (this.recording && this.pending) this.append(this.redactor.clean(this.pending)); this.pending = ''; }
   snapshot() {
-    return {id: this.id, profile: {...this.profile, username: ''}, started: this.started, ended: this.ended, status: this.status, recording: this.recording, transcript: this.transcript, blocks: this.blocks, messages: this.messages, authPrompts: this.authPrompts, authFailures: this.authFailures, authenticated: this.authenticated};
+    return {id: this.id, profile: {...this.profile, username: ''}, started: this.started, ended: this.ended, status: this.status, recording: this.recording, transcript: this.transcript, blocks: this.blocks, messages: this.messages, commands:this.commands,authPrompts: this.authPrompts, authFailures: this.authFailures, authenticated: this.authenticated};
   }
   addBlock(text, status, language = 'text') {
     if (!['verified', 'failed', 'pending'].includes(status)) throw Error('Estado no válido.');
-    if (typeof text !== 'string' || !text.trim() || text.length > 100000) throw Error('Selecciona un fragmento de hasta 100 000 caracteres.');
+    if (typeof text !== 'string' || !text.trim() || text.length > MAX_LOG+1024) throw Error('Selecciona un fragmento de hasta 8 MiB.');
     if (!/^[a-zA-Z0-9+-]{1,24}$/.test(language)) throw Error('Lenguaje no válido.');
     const block = {id: crypto.randomUUID(), text: this.redactor.clean(text), status, language, time: new Date().toISOString()};
     this.blocks.push(block); return block;

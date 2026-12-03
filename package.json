@@ -1,6 +1,6 @@
 {
   "name": "nexoterm",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Terminal persistente con conexiones PuTTY, asistente configurable y bitácoras verificables",
   "author": "NexoTerm contributors",
   "license": "MIT",
@@ -10,7 +10,7 @@
     "build": "node scripts/build.cjs",
     "start": "npm run build && electron .",
     "test": "node --test tests/*.test.cjs",
-    "test:e2e": "node tests/e2e.cjs",
+    "test:e2e": "node tests/e2e.cjs && node tests/features.e2e.cjs",
     "dist": "npm run build && electron-builder --win portable nsis --x64 --publish never"
   },
   "dependencies": {
@@ -26,7 +26,9 @@
     "esbuild": "^0.28.2",
     "playwright-core": "^1.58.0"
   },
-  "overrides": {"minimatch": "^11.0.1"},
+  "overrides": {
+    "minimatch": "^11.0.1"
+  },
   "build": {
     "appId": "io.nexoterm.desktop",
     "productName": "NexoTerm",

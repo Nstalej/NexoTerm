@@ -2,8 +2,10 @@ const {app,BrowserWindow,ipcMain,Menu,dialog,shell,safeStorage,clipboard} = requ
 const fs=require('node:fs');
 const path=require('node:path');
 const {fileURLToPath}=require('node:url');
+const {execFile}=require('node:child_process');
 const {SessionRecord,validateProfile,connectionCommand,reportMarkdown,reportHtml,Redactor}=require('./core.cjs');
-const {askProvider,validateProvider}=require('./providers.cjs');
+const {askProvider,validateProvider,listProviderModels}=require('./providers.cjs');
+const {submitCommands}=require('./terminal-commands.cjs');
 const {startMcp,GUIDE}=require('./mcp.cjs');
 const {plinkExecutable,startupMessage}=require('./runtime-paths.cjs');
 app.setName('NexoTerm');
@@ -19,10 +21,18 @@ function persist(s){
   const snap=s.snapshot();atomicWrite(path.join(folder,'session.json'),JSON.stringify(snap,null,2));atomicWrite(path.join(folder,'session.md'),reportMarkdown(snap,true));s.dirty=false;
 }
 function session(id){const s=sessions.get(id);if(!s)throw Error('Sesión inexistente.');return s;}
-function info(s){return {id:s.id,name:s.profile.name,profile:s.profile,status:s.status,recording:s.recording,mcpEnabled:!!s.mcpEnabled,authenticated:s.authenticated,blocks:s.blocks,messages:s.messages};}
+function info(s){return {id:s.id,name:s.profile.name,profile:s.profile,status:s.status,recording:s.recording,mcpEnabled:!!s.mcpEnabled,mcpWriteEnabled:!!s.mcpWriteEnabled,authenticated:s.authenticated,blocks:s.blocks,messages:s.messages,commands:s.commands};}
 function emit(name,data){if(win&&!win.isDestroyed())win.webContents.send(name,data);}
 function notify(s){emit('session:state',info(s));}
 function plinkPath(){return plinkExecutable({isPackaged:app.isPackaged,resourcesPath:process.resourcesPath,sourceRoot:path.join(__dirname,'..')});}
+async function stopTerminal(s){
+  const proc=s.pty;if(!proc)return;
+  if(process.platform==='win32')await new Promise((resolve,reject)=>execFile(path.join(process.env.SystemRoot||'C:\\Windows','System32','taskkill.exe'),['/PID',String(proc.pid),'/T','/F'],{windowsHide:true},error=>{if(error&&s.pty===proc)reject(Error('No se pudo cerrar el proceso de la terminal.'));else resolve();}));
+  else proc.kill();
+  for(let i=0;i<40&&s.pty===proc;i++)await new Promise(r=>setTimeout(r,100));
+  if(s.pty===proc)throw Error('La terminal está terminando; vuelve a intentar cerrar la pestaña.');
+}
+async function ensureMcp(){if(!mcp)mcp=await startMcp(()=>[...sessions.values()].filter(x=>x.mcpEnabled).map(x=>({...x.snapshot(),mcpWriteEnabled:!!x.mcpWriteEnabled})),{writeCommands:(id,commands)=>submitCommands(()=>session(id),commands,{emit,persist})});}
 function openSession(profile){
   if([...sessions.values()].filter(s=>s.pty).length>=16)throw Error('Máximo 16 conexiones simultáneas.');
   const s=new SessionRecord(profile);s.redactor.add(profile.username);s.redactor.add(providerKey);sessions.set(s.id,s);
@@ -67,12 +77,18 @@ function handlers(){
     const config=validateProvider(p);if(p.key&&typeof p.key!=='string')throw Error('Clave no válida.');if(p.key?.length>4096)throw Error('Clave demasiado larga.');
     let nextKey=p.clearKey?'':(p.key||providerKey),encrypted='';
     if(p.remember&&nextKey){if(!await safeStorage.isAsyncEncryptionAvailable())throw Error('El cifrado de Windows no está disponible. Usa la clave solo en memoria.');encrypted=(await safeStorage.encryptStringAsync(nextKey)).toString('base64');}
-    providerKey=nextKey;settings.provider=config;settings.encryptedKey=encrypted;saveSettings();for(const s of sessions.values())s.redactor.add(providerKey);return {hasKey:!!providerKey};
+    providerKey=nextKey;settings.provider=config;settings.encryptedKey=encrypted;saveSettings();for(const s of sessions.values())s.redactor.add(providerKey);return {hasKey:!!providerKey,provider:config};
   });
+  secureHandle('provider:models',p=>{if(p.key&&typeof p.key!=='string'||p.key?.length>4096)throw Error('Clave no válida.');return listProviderModels(p,p.key||providerKey);});
+  secureHandle('clipboard:write',text=>{if(typeof text!=='string'||text.length>8*1024*1024)throw Error('Selección demasiado grande.');clipboard.writeText(text);return true;});
+  secureHandle('clipboard:read',()=>{const text=clipboard.readText();if(text.length>65536)throw Error('Pega fragmentos de hasta 65 536 caracteres.');return text;});
+  secureHandle('terminal:menu',(id,selection)=>{const s=session(id);if(typeof selection!=='string'||selection.length>8*1024*1024)throw Error('Selección no válida.');Menu.buildFromTemplate([{label:'Copiar',accelerator:'CmdOrCtrl+Shift+C',enabled:!!selection,click:()=>clipboard.writeText(selection)},{label:'Pegar',accelerator:'CmdOrCtrl+Shift+V',enabled:!!s.pty,click:()=>{const text=clipboard.readText();if(text.length<=65536)emit('terminal:paste',{id,text});}},{label:'Seleccionar todo',click:()=>emit('terminal:selectAll',{id})}]).popup({window:win});});
   secureHandle('session:new',openSession);
   secureHandle('terminal:input',(id,data)=>{const s=session(id);if(typeof data!=='string'||data.length>65536)throw Error('Entrada demasiado grande.');if(s.pty){s.input(data);s.pty.write(data);}});
   secureHandle('terminal:resize',(id,cols,rows)=>{if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<2||cols>500||rows<2||rows>250)return;session(id).pty?.resize(cols,rows);});
-  secureHandle('session:disconnect',id=>{session(id).pty?.kill();});
+  secureHandle('session:disconnect',id=>stopTerminal(session(id)));
+  secureHandle('session:close',async id=>{const s=session(id);s.mcpEnabled=false;s.mcpWriteEnabled=false;s.tabClosed=true;s.askController?.abort();await stopTerminal(s);s.flush();s.ended=s.ended||new Date().toISOString();if(!s.status.startsWith('closed'))s.status='closed (tab)';persist(s);sessions.delete(id);return true;});
+  secureHandle('session:transcript',id=>session(id).transcript);
   secureHandle('session:record',(id,enabled)=>{const s=session(id);s.recording=!!enabled;s.pending='';s.append(`\n[Registro ${enabled?'reanudado':'pausado'}]\n`);persist(s);notify(s);return info(s);});
   secureHandle('session:access',id=>{const s=session(id);s.authenticated=true;persist(s);notify(s);return info(s);});
   secureHandle('session:evidence',(id,text,status,language)=>{const s=session(id);s.addBlock(text,status,language);persist(s);notify(s);return info(s);});
@@ -85,25 +101,27 @@ function handlers(){
     if(!/^[a-f0-9-]{36}$/.test(id))throw Error('Identificador no válido.');
     if(sessions.has(id))return {...info(session(id)),transcript:session(id).transcript};
     const snap=JSON.parse(fs.readFileSync(path.join(root,'sessions',id,'session.json'),'utf8'));const s=new SessionRecord(snap.profile,id);
-    Object.assign(s,{started:snap.started,ended:snap.ended,transcript:snap.transcript,blocks:snap.blocks,messages:snap.messages,authPrompts:snap.authPrompts,authFailures:snap.authFailures,authenticated:snap.authenticated,status:'archived',recording:false});s.redactor.add(providerKey);sessions.set(id,s);return {...info(s),transcript:s.transcript};
+    Object.assign(s,{started:snap.started,ended:snap.ended,transcript:snap.transcript,blocks:snap.blocks,messages:snap.messages,commands:snap.commands||[],authPrompts:snap.authPrompts,authFailures:snap.authFailures,authenticated:snap.authenticated,status:'archived',recording:false});s.redactor.add(providerKey);sessions.set(id,s);return {...info(s),transcript:s.transcript};
   });
   secureHandle('assistant:ask',async(id,text,shareContext)=>{
     const s=session(id);if(s.asking)throw Error('Espera la respuesta anterior de esta sesión.');if(typeof text!=='string'||!text.trim()||text.length>12000)throw Error('Escribe hasta 12 000 caracteres.');
     if(!settings.provider.model)throw Error('Configura el proveedor y modelo en Asistente.');
-    const user={role:'user',content:s.redactor.clean(text)};s.asking=true;
+    const user={role:'user',content:s.redactor.clean(text)};s.asking=true;s.askController=new AbortController();
     try{
-      const messages=[...s.messages,user];const answer=await askProvider(settings.provider,providerKey,messages,shareContext?s.transcript.slice(-16000):'');
+      const messages=[...s.messages,user];const answer=await askProvider(settings.provider,providerKey,messages,shareContext?s.transcript.slice(-16000):'',fetch,s.askController.signal);
       s.messages.push(user,{role:'assistant',content:s.redactor.clean(answer)});if(s.messages.length>200)s.messages=s.messages.slice(-200);persist(s);return s.messages;
-    }finally{s.asking=false;}
+    }finally{s.asking=false;s.askController=null;}
   });
-  secureHandle('mcp:toggleSession',async(id,enabled)=>{const s=session(id);if(enabled&&!mcp)mcp=await startMcp(()=>[...sessions.values()].filter(x=>x.mcpEnabled).map(x=>x.snapshot()));s.mcpEnabled=!!enabled;notify(s);return {enabled:s.mcpEnabled,running:!!mcp};});
+  secureHandle('mcp:toggleSession',async(id,enabled)=>{const s=session(id);if(enabled)await ensureMcp();s.mcpEnabled=!!enabled;if(!enabled)s.mcpWriteEnabled=false;notify(s);return {enabled:s.mcpEnabled,running:!!mcp};});
+  secureHandle('mcp:setWrite',async(id,enabled)=>{const s=session(id);if(enabled){if(!s.pty)throw Error('Abre una terminal activa antes de habilitar escritura MCP.');await ensureMcp();s.mcpEnabled=true;}s.mcpWriteEnabled=!!enabled;notify(s);return info(s);});
   secureHandle('mcp:copy',()=>{if(!mcp)throw Error('Activa MCP en una sesión primero.');clipboard.writeText(JSON.stringify(mcp.config,null,2));return true;});
-  secureHandle('mcp:stop',async()=>{if(mcp)await mcp.stop();mcp=null;for(const s of sessions.values()){s.mcpEnabled=false;notify(s);}return true;});
+  secureHandle('mcp:stop',async()=>{for(const s of sessions.values()){s.mcpEnabled=false;s.mcpWriteEnabled=false;notify(s);}if(mcp)await mcp.stop();mcp=null;return true;});
   secureHandle('app:guide',()=>GUIDE);
 }
 app.whenReady().then(async()=>{
   root=app.getPath('userData');fs.mkdirSync(path.join(root,'sessions'),{recursive:true});
   try{settings={...settingsDefault,...JSON.parse(fs.readFileSync(path.join(root,'settings.json'),'utf8'))};}catch{settings=structuredClone(settingsDefault);}
+  if(settings.provider.model){try{const normalized=validateProvider(settings.provider);if(JSON.stringify(normalized)!==JSON.stringify(settings.provider)){settings.provider=normalized;saveSettings();}}catch{}}
   if(settings.encryptedKey){try{const result=await safeStorage.decryptStringAsync(Buffer.from(settings.encryptedKey,'base64'));providerKey=typeof result==='string'?result:result.result;}catch{providerKey='';}}
   handlers();Menu.setApplicationMenu(null);
   win=new BrowserWindow({width:1450,height:920,minWidth:1050,minHeight:680,backgroundColor:'#0c141f',title:'NexoTerm',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
