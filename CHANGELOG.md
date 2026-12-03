@@ -4,6 +4,7 @@
 
 - Corrige el inicio de SSH, Telnet y puertos seriales como COM3 en las versiones instaladas y portables: Plink se extrae fuera de ASAR y se ejecuta desde su ruta física.
 - Distingue los fallos de ejecutable ausente, módulo de terminal y permisos; identifica correctamente PowerShell o Plink sin mostrar argumentos ni credenciales.
+- Actualiza `cross-spawn` a 7.1.2 para corregir la vulnerabilidad detectada en la auditoría de dependencias de producción antes de publicar el release.
 - Añade una prueba de inicio de Plink con un interlocutor SSH local que interrumpe intencionalmente el intercambio inicial, sin autenticación ni equipos remotos.
 - Pruebas de lógica: 18 aprobadas. La integración del ejecutable empaquetado también verifica PowerShell, persistencia de sesiones, PDF y el inicio real de Plink.
 
