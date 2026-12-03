@@ -1,15 +1,17 @@
-# NexoTerm 0.1.0: instalación, proveedor LLM y MCP
+# NexoTerm 0.1.1: instalación, proveedor LLM y MCP
 
-Descargas oficiales del proyecto: [release v0.1.0](https://github.com/Nstalej/NexoTerm/releases/tag/v0.1.0).
+Descargas oficiales del proyecto: [release v0.1.1](https://github.com/Nstalej/NexoTerm/releases/tag/v0.1.1).
 
 ## 1. Instalar o ejecutar
 
-- **Instalador:** ejecuta `NexoTerm-0.1.0-setup.exe` y sigue el asistente de instalación por usuario.
-- **Portable:** ejecuta `NexoTerm-0.1.0-portable.exe`. No requiere instalación ni tener PuTTY, Node.js o Python instalados.
+- **Instalador:** ejecuta `NexoTerm-0.1.1-setup.exe` y sigue el asistente de instalación por usuario. La actualización conserva la configuración existente.
+- **Portable:** ejecuta `NexoTerm-0.1.1-portable.exe`. No requiere instalación ni tener PuTTY, Node.js o Python instalados.
 - Ambas variantes guardan la configuración y las sesiones en `%APPDATA%\NexoTerm\`.
 - Para comenzar sin un equipo remoto, pulsa **Probar con PowerShell local**.
 
 La versión es una preview para Windows 10/11 x64 y sus ejecutables no tienen firma de editor propia.
+
+La versión 0.1.1 corrige el error «No se pudo iniciar la terminal. Revisa Plink y los permisos» al abrir COM3 u otras conexiones basadas en Plink. Sustituye el ejecutable portable anterior o actualiza con el nuevo instalador. Para serial, selecciona **Serial**, indica el puerto real y conserva los parámetros que requiere el equipo; se verificó la apertura de COM3 con `9600,8,n,1,n`, sin enviar comandos.
 
 ## 2. Configurar el proveedor LLM
 

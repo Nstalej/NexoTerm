@@ -1,4 +1,17 @@
-# Validación de NexoTerm 0.1.0
+# Validación de NexoTerm
+
+## Versión 0.1.1 — 3 de diciembre de 2026
+
+- **Causa reproducida:** la versión 0.1.0 guardaba Plink dentro de `app.asar`. Electron podía localizar la entrada, pero el inicio nativo devolvía `File not found` antes de intentar abrir COM3. La extracción física de Plink no existía.
+- **Corrección comprobada:** `vendor/plink.exe` se extrae a `app.asar.unpacked/vendor/plink.exe` y la aplicación empaquetada utiliza esa ruta física. Se verificó su SHA-256 oficial y que todos los módulos de ejecución coinciden con el código fuente de 0.1.1.
+- **Pruebas de lógica:** 18 aprobadas, cero fallos. Cubren la ruta física, la declaración de extracción en el empaquetado y errores de inicio sin exponer argumentos ni credenciales.
+- **Integración del ejecutable empaquetado:** aprobada, incluyendo PowerShell, preservación de sesiones, PDF, cifrado de clave de prueba, MCP e inicio real de Plink frente a un interlocutor SSH local que interrumpe intencionalmente el intercambio inicial. No se autentica contra un equipo remoto.
+- **Actualización instalada:** el instalador 0.1.1 terminó con código 0; se verificó que el archivo de configuración existente no cambió durante la instalación.
+- **COM3 real:** Windows detectó el puerto. La aplicación instalada 0.1.1 creó una sesión serial que permaneció activa con parámetros `9600,8,n,1,n`. No se enviaron comandos ni se afirmó autenticación o configuración efectiva del equipo.
+
+Los ejecutables continúan siendo una preview sin firma de editor propia. Las pruebas de COM3 demuestran apertura del puerto; no certifican baudios adecuados para cualquier dispositivo ni éxito de comandos en equipos físicos.
+
+## Histórico: versión 0.1.0
 
 Ejecutada el 12 de noviembre de 2026 en Windows 11 x64, con Node.js 24.15.0 y Electron 45.3.1.
 

@@ -2,13 +2,13 @@
 
 Terminal para Windows con configuración persistente, conexiones basadas en PuTTY/Plink, asistente LLM configurable por usuario, servidor MCP local y bitácoras Markdown con informes PDF.
 
-**Estado: 0.1.0 preview.** Primera versión funcional. Proyecto independiente de PuTTY; no modifica la instalación existente. Windows 10/11 de 64 bits.
+**Estado: 0.1.1 preview.** Corrige el inicio de terminales seriales como COM3 y de conexiones SSH/Telnet. Proyecto independiente de PuTTY; no modifica la instalación existente. Windows 10/11 de 64 bits.
 
 ## Descargas
 
-- [Instalador Windows x64](https://github.com/Nstalej/NexoTerm/releases/download/v0.1.0/NexoTerm-0.1.0-setup.exe)
-- [Ejecutable portable Windows x64](https://github.com/Nstalej/NexoTerm/releases/download/v0.1.0/NexoTerm-0.1.0-portable.exe)
-- [Release, archivos y checksums](https://github.com/Nstalej/NexoTerm/releases/tag/v0.1.0)
+- [Instalador Windows x64](https://github.com/Nstalej/NexoTerm/releases/download/v0.1.1/NexoTerm-0.1.1-setup.exe)
+- [Ejecutable portable Windows x64](https://github.com/Nstalej/NexoTerm/releases/download/v0.1.1/NexoTerm-0.1.1-portable.exe)
+- [Release, archivos y checksums](https://github.com/Nstalej/NexoTerm/releases/tag/v0.1.1)
 - [Guía rápida: configurar proveedor LLM y servidor MCP](docs/CONFIGURACION.md)
 
 ## Funciones
@@ -26,7 +26,7 @@ Terminal para Windows con configuración persistente, conexiones basadas en PuTT
 
 ## Instalar y comenzar
 
-1. Ejecuta `NexoTerm-0.1.0-setup.exe` para instalar por usuario, o `NexoTerm-0.1.0-portable.exe` sin instalación.
+1. Ejecuta `NexoTerm-0.1.1-setup.exe` para instalar por usuario, o `NexoTerm-0.1.1-portable.exe` sin instalación.
 2. En **Conexión**, indica nombre, protocolo, host, puerto y usuario opcional. Para serial, usa un puerto como `COM3` y parámetros como `115200,8,n,1,N`.
 3. Pulsa **Abrir terminal**. Para probar sin equipos remotos, usa **PowerShell local**.
 4. En una conexión SSH nueva, verifica la huella que muestra Plink antes de aceptarla. NexoTerm no acepta claves de host automáticamente. Plink utiliza la caché de claves de host de PuTTY del usuario.
@@ -143,7 +143,7 @@ Los ejecutables de esta preview no tienen firma de editor propia. La firma de Pl
 
 ## Límites de la preview
 
-Probado localmente con PowerShell y pruebas automatizadas. Las conexiones con equipos SSH/Cisco, Telnet y serial físicos necesitan validación en tu entorno. No incluye SFTP, túneles SSH configurables, macros, importación de todos los parámetros del registro PuTTY, streaming del LLM ni clasificación automática universal de comandos. No se han realizado llamadas a proveedores LLM de pago durante la construcción.
+Probado localmente con PowerShell, pruebas automatizadas, inicio real de Plink y apertura de COM3 desde la instalación 0.1.1 con parámetros `9600,8,n,1,n`, sin enviar comandos al equipo. La autenticación, ejecución de comandos y configuración efectiva de equipos SSH/Cisco, Telnet y serial necesitan validación en tu entorno. No incluye SFTP, túneles SSH configurables, macros, importación de todos los parámetros del registro PuTTY, streaming del LLM ni clasificación automática universal de comandos. No se han realizado llamadas a proveedores LLM de pago durante la construcción.
 
 ## Referencias
 
