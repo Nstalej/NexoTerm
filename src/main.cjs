@@ -6,6 +6,7 @@ const {execFile}=require('node:child_process');
 const {SessionRecord,validateProfile,connectionCommand,reportMarkdown,reportHtml,Redactor}=require('./core.cjs');
 const {askProvider,validateProvider,listProviderModels}=require('./providers.cjs');
 const {submitCommands}=require('./terminal-commands.cjs');
+const {readClipboard,writeClipboard}=require('./clipboard.cjs');
 const {startMcp,GUIDE}=require('./mcp.cjs');
 const {plinkExecutable,startupMessage}=require('./runtime-paths.cjs');
 app.setName('NexoTerm');
@@ -80,9 +81,9 @@ function handlers(){
     providerKey=nextKey;settings.provider=config;settings.encryptedKey=encrypted;saveSettings();for(const s of sessions.values())s.redactor.add(providerKey);return {hasKey:!!providerKey,provider:config};
   });
   secureHandle('provider:models',p=>{if(p.key&&typeof p.key!=='string'||p.key?.length>4096)throw Error('Clave no válida.');return listProviderModels(p,p.key||providerKey);});
-  secureHandle('clipboard:write',text=>{if(typeof text!=='string'||text.length>8*1024*1024)throw Error('Selección demasiado grande.');clipboard.writeText(text);return true;});
-  secureHandle('clipboard:read',()=>{const text=clipboard.readText();if(text.length>65536)throw Error('Pega fragmentos de hasta 65 536 caracteres.');return text;});
-  secureHandle('terminal:menu',(id,selection)=>{const s=session(id);if(typeof selection!=='string'||selection.length>8*1024*1024)throw Error('Selección no válida.');Menu.buildFromTemplate([{label:'Copiar',accelerator:'CmdOrCtrl+Shift+C',enabled:!!selection,click:()=>clipboard.writeText(selection)},{label:'Pegar',accelerator:'CmdOrCtrl+Shift+V',enabled:!!s.pty,click:()=>{const text=clipboard.readText();if(text.length<=65536)emit('terminal:paste',{id,text});}},{label:'Seleccionar todo',click:()=>emit('terminal:selectAll',{id})}]).popup({window:win});});
+  secureHandle('clipboard:write',text=>writeClipboard(clipboard,text));
+  secureHandle('clipboard:read',()=>readClipboard(clipboard));
+  secureHandle('terminal:menu',(id,selection)=>{const s=session(id);if(typeof selection!=='string'||selection.length>8*1024*1024)throw Error('Selección no válida.');const handle=fn=>async()=>{try{await fn();}catch(error){emit('terminal:clipboardError',{id,message:error.message});}};Menu.buildFromTemplate([{label:'Copiar',accelerator:'CmdOrCtrl+Shift+C',enabled:!!selection,click:handle(()=>writeClipboard(clipboard,selection))},{label:'Pegar',accelerator:'CmdOrCtrl+Shift+V',enabled:!!s.pty,click:handle(async()=>emit('terminal:paste',{id,text:await readClipboard(clipboard)}))},{label:'Seleccionar todo',click:()=>emit('terminal:selectAll',{id})}]).popup({window:win});});
   secureHandle('session:new',openSession);
   secureHandle('terminal:input',(id,data)=>{const s=session(id);if(typeof data!=='string'||data.length>65536)throw Error('Entrada demasiado grande.');if(s.pty){s.input(data);s.pty.write(data);}});
   secureHandle('terminal:resize',(id,cols,rows)=>{if(!Number.isInteger(cols)||!Number.isInteger(rows)||cols<2||cols>500||rows<2||rows>250)return;session(id).pty?.resize(cols,rows);});
@@ -114,7 +115,7 @@ function handlers(){
   });
   secureHandle('mcp:toggleSession',async(id,enabled)=>{const s=session(id);if(enabled)await ensureMcp();s.mcpEnabled=!!enabled;if(!enabled)s.mcpWriteEnabled=false;notify(s);return {enabled:s.mcpEnabled,running:!!mcp};});
   secureHandle('mcp:setWrite',async(id,enabled)=>{const s=session(id);if(enabled){if(!s.pty)throw Error('Abre una terminal activa antes de habilitar escritura MCP.');await ensureMcp();s.mcpEnabled=true;}s.mcpWriteEnabled=!!enabled;notify(s);return info(s);});
-  secureHandle('mcp:copy',()=>{if(!mcp)throw Error('Activa MCP en una sesión primero.');clipboard.writeText(JSON.stringify(mcp.config,null,2));return true;});
+  secureHandle('mcp:copy',()=>{if(!mcp)throw Error('Activa MCP en una sesión primero.');return writeClipboard(clipboard,JSON.stringify(mcp.config,null,2));});
   secureHandle('mcp:stop',async()=>{for(const s of sessions.values()){s.mcpEnabled=false;s.mcpWriteEnabled=false;notify(s);}if(mcp)await mcp.stop();mcp=null;return true;});
   secureHandle('app:guide',()=>GUIDE);
 }

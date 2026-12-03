@@ -73,3 +73,5 @@ $('load-models').onclick=guard(async()=>{const list=await call('provider:models'
 
 function renderCommandLog(){const r=records.get(active);const log=$('command-log');log.replaceChildren();log.hidden=!r?.commands?.length;if(log.hidden)return;const label=document.createElement('div');label.className='command-log-label';label.textContent='MCP → comandos enviados · resultado pendiente de validar';log.append(label);for(const entry of r.commands){const row=document.createElement('pre');row.textContent=entry.text;log.append(row);}log.scrollTop=log.scrollHeight;}
 window.nexo.on('terminal:command',({id,command})=>{const r=records.get(id);if(r){r.commands.push(command);if(id===active)renderCommandLog();}});
+
+window.nexo.on('terminal:clipboardError',({message})=>toast(message,true));

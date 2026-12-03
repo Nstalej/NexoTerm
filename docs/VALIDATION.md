@@ -2,7 +2,7 @@
 
 ## Versión 0.2.0 — 3 de diciembre de 2026
 
-- 26 pruebas de lógica aprobadas: permisos MCP, revocación durante lotes, comandos sin eco, redacción de credenciales, ID de modelo, errores HTTP depurados, modelo del proveedor, rutas físicas de Plink y demás casos existentes.
+- 28 pruebas de lógica aprobadas: permisos MCP, revocación durante lotes, comandos sin eco, redacción de credenciales, ID de modelo, errores HTTP depurados, modelo del proveedor, rutas físicas de Plink y demás casos existentes.
 - Integración de escritorio aprobada con PowerShell real y cliente MCP real. Se probaron escritura de dos comandos, lectura posterior, registro persistido, inclusión en evidencia Markdown y PDF, revocación del permiso, cierre de pestaña activa y recuperación de historial sin reactivar MCP.
 - Portapapeles comprobado con botones Copiar/Pegar y Ctrl+Shift+V; al terminar se restauró el contenido anterior del portapapeles. Los atajos usan el mismo portapapeles nativo de Electron.
 - Migración del nombre GPT-6.2 Sol a `gpt-6.2-sol`, carga de modelos y error HTTP 400 verificados con un proveedor simulado. No se utilizó la clave del usuario ni se hicieron consultas comerciales; la disponibilidad de modelos y la cuota dependen de la cuenta.

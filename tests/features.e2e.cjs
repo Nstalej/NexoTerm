@@ -20,18 +20,24 @@ const api=http.createServer(async(req,res)=>{
   oldClipboard=await desktop.evaluate(({clipboard})=>clipboard.readText());
   await page.click('#local-welcome');await page.waitForSelector('.tab.active');
   const list=await page.evaluate(()=>window.nexo.call('session:history'));const id=list[0].id;const folder=path.join(dataRoot,'sessions',id);const snapshot=()=>JSON.parse(fs.readFileSync(path.join(folder,'session.json'),'utf8'));
+  await page.evaluate(id=>{window.__featureTerminalOutput='';window.nexo.on('terminal:data',event=>{if(event.id===id)window.__featureTerminalOutput=(window.__featureTerminalOutput+event.data).slice(-100000);});},id);
+  const pasted=marker=>page.waitForFunction(marker=>window.__featureTerminalOutput.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').includes(marker),marker);
   const terminal=page.locator('.terminal-container:not([hidden]) .xterm-helper-textarea');await wait(2000);
   await terminal.focus();await page.keyboard.type("Write-Output 'FEATURES_READY'");await page.keyboard.press('Enter');await until(()=>snapshot().transcript.includes('\nFEATURES_READY\n'));
-  await desktop.evaluate(({clipboard})=>clipboard.writeText("Write-Output 'PASTE_BUTTON_OK'"));await page.click('#paste-terminal');await page.keyboard.press('Enter');await until(()=>snapshot().transcript.includes('\nPASTE_BUTTON_OK\n'));
+  await page.evaluate(()=>window.__featureTerminalOutput='');await desktop.evaluate(({clipboard})=>clipboard.writeText("Write-Output 'PASTE_BUTTON_OK'"));await page.click('#paste-terminal');await pasted('PASTE_BUTTON_OK');await page.keyboard.press('Enter');await until(()=>snapshot().transcript.includes('\nPASTE_BUTTON_OK\n'));
   await desktop.evaluate(({BrowserWindow},id)=>BrowserWindow.getAllWindows().find(w=>w.isVisible()).webContents.send('terminal:selectAll',{id}),id);
-  await page.click('#copy-terminal');const copied=await desktop.evaluate(({clipboard})=>clipboard.readText());assert.ok(copied.includes('PASTE_BUTTON_OK'));
-  await desktop.evaluate(({clipboard})=>clipboard.writeText("Write-Output 'PASTE_KEY_OK'"));await terminal.focus();await page.keyboard.press('Control+Shift+V');await page.keyboard.press('Enter');await until(()=>snapshot().transcript.includes('\nPASTE_KEY_OK\n'));
+  await page.waitForSelector('.xterm-selection div');await desktop.evaluate(({clipboard})=>clipboard.writeText('COPY_TEST_SENTINEL'));await page.click('#copy-terminal');await until(()=>desktop.evaluate(async({clipboard})=>(await clipboard.readText()).includes('PASTE_BUTTON_OK')));
+  await page.evaluate(()=>window.__featureTerminalOutput='');await desktop.evaluate(({clipboard})=>clipboard.writeText("Write-Output 'PASTE_KEY_OK'"));await terminal.focus();await page.keyboard.press('Control+Shift+V');await pasted('PASTE_KEY_OK');await page.keyboard.press('Enter');await until(()=>snapshot().transcript.includes('\nPASTE_KEY_OK\n'));
+  await page.evaluate(()=>window.__featureTerminalOutput='');await desktop.evaluate(({clipboard})=>clipboard.writeText("Write-Output 'PASTE_MENU_OK'"));
+  await desktop.evaluate(({Menu})=>{global.__originalNexoPopup=Menu.prototype.popup;Menu.prototype.popup=function(){this.items.find(item=>item.label==='Pegar').click();};});
+  try{await page.locator('.terminal-container:not([hidden]) .xterm-screen').click({button:'right'});await pasted('PASTE_MENU_OK');await page.keyboard.press('Enter');await until(()=>snapshot().transcript.includes('\nPASTE_MENU_OK\n'));}
+  finally{await desktop.evaluate(({Menu})=>{Menu.prototype.popup=global.__originalNexoPopup;delete global.__originalNexoPopup;});}
   await page.click('[data-panel="provider"]');await page.fill('#base-url',`http://127.0.0.1:${api.address().port}/v1`);await page.fill('#api-key','test-only-credential');await page.click('#load-models');await page.waitForFunction(()=>document.querySelectorAll('#provider-models option').length===2);
   await page.fill('#model','gpt-6.2-sol');await page.click('#provider-form button[type="submit"]');await page.fill('#chat-input','Prueba del error 400');await page.click('#send-chat');await page.waitForFunction(()=>document.getElementById('toast').textContent.includes('HTTP 400'));
   const error=await page.locator('#toast').textContent();assert.ok(error.includes('Unknown model'));assert.ok(!error.includes('test-only-credential'));
   failure=false;await page.fill('#chat-input','Prueba del proveedor corregido');await page.click('#send-chat');await page.waitForSelector('.message.assistant');
   await page.click('#session-menu-button');await page.click('[data-action="mcpWrite"]');await until(()=>page.locator('#terminal-status').textContent().then(t=>t.includes('lectura y escritura')));
-  await page.click('#copy-mcp');const config=JSON.parse(await desktop.evaluate(({clipboard})=>clipboard.readText())).mcpServers.nexoterm;
+  await page.click('#copy-mcp');await until(()=>desktop.evaluate(async({clipboard})=>(await clipboard.readText()).includes('"mcpServers"')));const config=JSON.parse(await desktop.evaluate(({clipboard})=>clipboard.readText())).mcpServers.nexoterm;
   client=new Client({name:'nexoterm-feature-test',version:'1.0.0'});await client.connect(new StreamableHTTPClientTransport(new URL(config.url),{requestInit:{headers:config.headers}}));
   const written=await client.callTool({name:'write_commands',arguments:{sessionId:id,commands:["Write-Output 'MCP_VISIBLE_ONE'","Write-Output 'MCP_VISIBLE_TWO'"]}});assert.ok(!written.isError);
   await until(()=>snapshot().transcript.includes('\nMCP_VISIBLE_TWO\n'));assert.equal(snapshot().commands.length,2);assert.ok(snapshot().transcript.includes('[MCP → terminal]'));

@@ -1,0 +1,3 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const {readClipboard,writeClipboard}=require('../src/clipboard.cjs');
+test('native asynchronous clipboard completes writing before reporting success',async()=>{let written=false;const backend={writeText:async text=>{await new Promise(r=>setTimeout(r,10));assert.equal(text,'clipboard test');written=true;}};await writeClipboard(backend,'clipboard test');assert.equal(written,true);});
+test('native asynchronous clipboard validates the resolved text rather than a Promise',async()=>{assert.equal(await readClipboard({readText:async()=> 'clipboard test'}),'clipboard test');await assert.rejects(()=>readClipboard({readText:async()=> 'x'.repeat(65537)}));});
