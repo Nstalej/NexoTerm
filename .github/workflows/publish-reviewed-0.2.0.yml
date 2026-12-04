@@ -1,0 +1,106 @@
+name: Publish reviewed NexoTerm 0.2.0
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-reviewed-0.2.0.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-reviewed-nexoterm-0.2.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Nstalej/NexoTerm
+      EXPECTED_COMMIT: 8673731681236b7aeefaf76412c5af4276ce335c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8673731681236b7aeefaf76412c5af4276ce335c
+      - name: Verify approved build and tag
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          def api(path):
+              return json.loads(subprocess.check_output(['gh','api',path], text=True))
+          repo=os.environ['GH_REPO']
+          expected=os.environ['EXPECTED_COMMIT']
+          run=api(f'repos/{repo}/actions/runs/47222722329')
+          assert run['head_sha']==expected and run['conclusion']=='success' and run['status']=='completed'
+          tag=api(f'repos/{repo}/git/ref/tags/v0.2.0')['object']
+          if tag['type']=='tag':
+              tag=api(f'repos/{repo}/git/tags/{tag["sha"]}')['object']
+          assert tag['type']=='commit' and tag['sha']==expected
+          print('Approved CI run and release tag match the reviewed commit.')
+          PY
+      - name: Download approved Windows executables
+        run: gh run download 47222722329 --name NexoTerm-Windows-x64 --dir release
+      - name: Verify Windows build checksums
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          root=Path('release')
+          expected={'NexoTerm-0.2.0-setup.exe','NexoTerm-0.2.0-portable.exe'}
+          found=set()
+          for line in (root/'SHA256SUMS.txt').read_text(encoding='utf-8-sig').splitlines():
+              digest,name=line.split(None,1)
+              name=name.strip()
+              assert name in expected
+              with (root/name).open('rb') as stream:
+                  actual=hashlib.file_digest(stream,'sha256').hexdigest()
+              assert actual==digest.lower(), name
+              found.add(name)
+              print('Approved build SHA-256 verified:',name)
+          assert found==expected
+          PY
+      - name: Prepare release source and documentation
+        shell: bash
+        run: |
+          git archive --format=zip --output=release/NexoTerm-0.2.0-source.zip "$EXPECTED_COMMIT"
+          cp README.md release/README.md
+          cp docs/CONFIGURACION.md release/CONFIGURACION.md
+          cd release
+          sha256sum NexoTerm-0.2.0-setup.exe NexoTerm-0.2.0-portable.exe NexoTerm-0.2.0-source.zip README.md CONFIGURACION.md > SHA256SUMS.txt
+      - name: Upload verified assets and publish
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          repo=os.environ['GH_REPO']
+          release_id=468456532
+          def api(path):
+              return json.loads(subprocess.check_output(['gh','api',path], text=True))
+          release=api(f'repos/{repo}/releases/{release_id}')
+          assert release['tag_name']=='v0.2.0' and release['prerelease']
+          for term in ['write_commands','gpt-6.2-sol','Ctrl+Shift+C','28 pruebas']:
+              assert term in release['body'], term
+          names=['NexoTerm-0.2.0-setup.exe','NexoTerm-0.2.0-portable.exe','NexoTerm-0.2.0-source.zip','README.md','CONFIGURACION.md','SHA256SUMS.txt']
+          if release['draft']:
+              subprocess.check_call(['gh','release','upload','v0.2.0',*[str(Path('release')/n) for n in names],'--clobber'])
+          uploaded=api(f'repos/{repo}/releases/{release_id}')
+          assets={a['name']:a for a in uploaded['assets']}
+          assert set(assets)==set(names), sorted(assets)
+          for name in names:
+              file=Path('release')/name
+              with file.open('rb') as stream:
+                  digest=hashlib.file_digest(stream,'sha256').hexdigest()
+              item=assets[name]
+              assert item['state']=='uploaded' and item['size']==file.stat().st_size
+              assert item['digest']==f'sha256:{digest}', name
+              print('Release SHA-256 and size verified:',name)
+          if uploaded['draft']:
+              subprocess.check_call(['gh','release','edit','v0.2.0','--draft=false','--prerelease'])
+          published=api(f'repos/{repo}/releases/{release_id}')
+          assert published['draft'] is False
+          print('PUBLISHED:',published['html_url'])
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as summary:
+              summary.write('Published [NexoTerm 0.2.0]('+published['html_url']+') with six verified assets from approved CI run 47222722329.\n')
+          PY
